@@ -1,0 +1,73 @@
+
+name: Build Downhill Revived Android
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build-android:
+    name: Build Android APK
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Download source
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
+          packages: platform-tools
+
+      - name: Install Android packages
+        run: |
+          sdkmanager "platforms;android-35" \
+                     "build-tools;35.0.0" \
+                     "ndk;29.0.14206865"
+
+      - name: Install Python tools
+        run: |
+          python -m pip install --upgrade pip
+
+      - name: Check game core
+        run: |
+          if [ ! -f build/wasm/dhd_core.wasm ]; then
+            echo "ERROR: dhd_core.wasm is missing."
+            echo "The game core must be generated before building the APK."
+            exit 1
+          fi
+
+      - name: Build Downhill Revived APK
+        run: |
+          python port/android/build_apk.py \
+            --wasm build/wasm/dhd_core.wasm
+
+      - name: Upload Downhill APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Downhill-Revived-Android
+          path: build/android/**/*.apk
+          if-no-files-found: error
